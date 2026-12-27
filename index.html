@@ -285,17 +285,19 @@
     .rank-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
     .rank-row + .rank-row { border-top: 1px solid var(--divider); }
 
-    /* 底部固定液态玻璃记账栏 + 3个悬浮玻璃导航按键（不随页面滚动） */
+    /* 底部固定区：上方悬浮液态玻璃记账条 + 下方实底隔离层 3 按键（防透字、防误触） */
     .bottom-glass-dock {
       position: absolute;
       left: 0; right: 0; bottom: 0;
       z-index: 30;
       pointer-events: none;
-      padding: 20px 14px calc(10px + env(safe-area-inset-bottom));
-      background: linear-gradient(to top, var(--bottom-fade-1) 0%, var(--bottom-fade-2) 56%, var(--bottom-fade-3) 100%);
       display: flex;
       flex-direction: column;
-      gap: 10px;
+    }
+    .glass-entry-wrap {
+      padding: 12px 14px 10px;
+      background: linear-gradient(to top, var(--bg) 0%, var(--bottom-fade-2) 55%, var(--bottom-fade-3) 100%);
+      pointer-events: none;
     }
     .glass-entry-bar {
       pointer-events: auto;
@@ -340,14 +342,19 @@
       box-shadow: 0 4px 12px rgba(46, 100, 254, 0.35);
     }
 
-    /* 底部3个液态玻璃按键 */
-    .glass-tabbar {
+    /* 底部3个按键实底隔离层：不透背后内容、完全拦截点击防误触 */
+    .glass-tabbar-shelf {
       pointer-events: auto;
+      background: var(--card);
+      border-top: 1px solid var(--border);
+      box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.04);
+      padding: 8px 20px calc(8px + env(safe-area-inset-bottom));
+    }
+    .glass-tabbar {
       display: flex;
       align-items: center;
       justify-content: space-around;
-      padding: 0 22px;
-      height: 48px;
+      height: 46px;
     }
     .glass-tab-btn {
       position: relative;
@@ -356,11 +363,11 @@
       justify-content: center;
       gap: 6px;
       min-width: 78px;
-      height: 44px;
+      height: 42px;
       padding: 0 18px;
       border-radius: 999px;
       color: var(--muted);
-      transition: all 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
     }
     .glass-tab-btn svg {
       width: 23px; height: 23px;
@@ -369,10 +376,8 @@
     }
     .glass-tab-btn.active {
       color: var(--fg);
-      background: var(--glass-bg-strong);
-      backdrop-filter: blur(22px) saturate(190%);
-      -webkit-backdrop-filter: blur(22px) saturate(190%);
-      border: 1px solid var(--glass-outer-border);
+      background: var(--subtle);
+      border: 1px solid var(--border);
       box-shadow: var(--glass-pill-shadow);
     }
     .glass-tab-btn:active { transform: scale(0.94); }
@@ -518,36 +523,40 @@
     <!-- 主内容 -->
     <main id="app-main" class="main-scroll"></main>
 
-    <!-- 底部固定液态玻璃记账栏 + 3个悬浮玻璃按键（固定不动，不随页面滑动） -->
+    <!-- 底部固定区：液态玻璃记账栏 + 实底隔离层3按键 -->
     <div class="bottom-glass-dock">
-      <div class="glass-entry-bar">
-        <input
-          id="quick-input"
-          class="glass-entry-input"
-          type="text"
-          placeholder="快速记一笔，如：午饭 18.5"
-          oninput="onQuickInputChange(this.value)"
-          onkeydown="if(event.key==='Enter') submitQuickEntry()"
-        />
-        <button id="quick-send-btn" class="glass-circle-btn" title="记一笔" onclick="submitQuickEntry()">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-        </button>
-        <button class="glass-circle-btn" title="打开计算器键盘" onclick="openRecordModal()">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        </button>
+      <div class="glass-entry-wrap">
+        <div class="glass-entry-bar">
+          <input
+            id="quick-input"
+            class="glass-entry-input"
+            type="text"
+            placeholder="快速记一笔，如：午饭 18.5"
+            oninput="onQuickInputChange(this.value)"
+            onkeydown="if(event.key==='Enter') submitQuickEntry()"
+          />
+          <button id="quick-send-btn" class="glass-circle-btn" title="记一笔" onclick="submitQuickEntry()">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          </button>
+          <button class="glass-circle-btn" title="打开计算器键盘" onclick="openRecordModal()">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+        </div>
       </div>
 
-      <nav class="glass-tabbar" aria-label="主导航">
-        <button id="tab-index" class="glass-tab-btn" aria-label="记录" onclick="switchTab('index')">
-          <svg viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V19a1.8 1.8 0 0 1-1.8 1.8H5.8A1.8 1.8 0 0 1 4 19v-8.5Z"/><path d="M9.5 20.8v-6.2a1.5 1.5 0 0 1 1.5-1.5h2a1.5 1.5 0 0 1 1.5 1.5v6.2"/></svg>
-        </button>
-        <button id="tab-budget" class="glass-tab-btn" aria-label="预算" onclick="switchTab('budget')">
-          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="12" r="4.2"/><circle cx="12" cy="12" r="1" fill="currentColor"/><path d="M16.2 7.8 20 4"/></svg>
-        </button>
-        <button id="tab-stats" class="glass-tab-btn" aria-label="统计" onclick="switchTab('stats')">
-          <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4.5"/><path d="M8.5 15.5v-3.5"/><path d="M12 15.5V8.5"/><path d="M15.5 15.5v-5"/></svg>
-        </button>
-      </nav>
+      <div class="glass-tabbar-shelf" onclick="event.stopPropagation()">
+        <nav class="glass-tabbar" aria-label="主导航">
+          <button id="tab-index" class="glass-tab-btn" aria-label="记录" onclick="switchTab('index')">
+            <svg viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V19a1.8 1.8 0 0 1-1.8 1.8H5.8A1.8 1.8 0 0 1 4 19v-8.5Z"/><path d="M9.5 20.8v-6.2a1.5 1.5 0 0 1 1.5-1.5h2a1.5 1.5 0 0 1 1.5 1.5v6.2"/></svg>
+          </button>
+          <button id="tab-budget" class="glass-tab-btn" aria-label="预算" onclick="switchTab('budget')">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="12" r="4.2"/><circle cx="12" cy="12" r="1" fill="currentColor"/><path d="M16.2 7.8 20 4"/></svg>
+          </button>
+          <button id="tab-stats" class="glass-tab-btn" aria-label="统计" onclick="switchTab('stats')">
+            <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4.5"/><path d="M8.5 15.5v-3.5"/><path d="M12 15.5V8.5"/><path d="M15.5 15.5v-5"/></svg>
+          </button>
+        </nav>
+      </div>
     </div>
 
     <!-- 弹层 -->
