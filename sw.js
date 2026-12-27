@@ -1,5 +1,5 @@
-const CACHE_NAME = 'qingji-pwa-v3';
-const ASSETS = ['./', './index.html', './manifest.json', './icon-180.png', './icon-512.png'];
+const CACHE_NAME = 'qingji-pwa-v4';
+const ASSETS = ['./', './index.html', './manifest.json?v=2', './icon-180.png?v=2', './icon-512.png?v=2'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
