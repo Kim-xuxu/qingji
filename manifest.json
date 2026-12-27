@@ -1,0 +1,21 @@
+{
+  "name": "轻记 · 极简预算记账",
+  "short_name": "轻记",
+  "description": "极简月度预算与动态每日分配记账工具",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#F7F8FA",
+  "theme_color": "#F7F8FA",
+  "icons": [
+    {
+      "src": "./icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
