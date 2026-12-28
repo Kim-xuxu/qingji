@@ -341,6 +341,56 @@
       border-color: transparent;
       box-shadow: 0 4px 12px rgba(46, 100, 254, 0.35);
     }
+    .glass-circle-btn.listening {
+      background: #FA3E48;
+      color: #FFFFFF;
+      border-color: transparent;
+      animation: micPulse 1.25s infinite ease-in-out;
+    }
+    @keyframes micPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(250, 62, 72, 0.45); transform: scale(1); }
+      50% { box-shadow: 0 0 0 8px rgba(250, 62, 72, 0); transform: scale(1.06); }
+    }
+
+    /* 语音实时识别悬浮玻璃条 */
+    .voice-status {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 0 14px 8px;
+      padding: 10px 14px;
+      border-radius: 18px;
+      background: var(--glass-bg-strong);
+      backdrop-filter: blur(22px) saturate(180%);
+      -webkit-backdrop-filter: blur(22px) saturate(180%);
+      border: 1px solid var(--glass-outer-border);
+      box-shadow: var(--glass-shadow);
+    }
+    .voice-waves {
+      display: inline-flex; align-items: center; gap: 3px; height: 18px; flex-shrink: 0;
+    }
+    .voice-waves span {
+      width: 3px; border-radius: 3px; background: #FA3E48;
+      animation: waveBar 0.8s infinite ease-in-out;
+    }
+    .voice-waves span:nth-child(1) { height: 7px; animation-delay: 0s; }
+    .voice-waves span:nth-child(2) { height: 15px; animation-delay: 0.14s; }
+    .voice-waves span:nth-child(3) { height: 10px; animation-delay: 0.28s; }
+    .voice-waves span:nth-child(4) { height: 16px; animation-delay: 0.42s; }
+    @keyframes waveBar {
+      0%, 100% { transform: scaleY(0.45); opacity: 0.7; }
+      50% { transform: scaleY(1.1); opacity: 1; }
+    }
+    .voice-live-text {
+      flex: 1; min-width: 0; font-size: 13px; font-weight: 500;
+      color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .voice-stop-btn {
+      font-size: 12px; font-weight: 600; color: #FA3E48;
+      padding: 4px 10px; border-radius: 999px; background: var(--danger-soft); flex-shrink: 0;
+    }
 
     /* 底部3个按键实底隔离层：不透背后内容、完全拦截点击防误触 */
     .glass-tabbar-shelf {
@@ -523,20 +573,29 @@
     <!-- 主内容 -->
     <main id="app-main" class="main-scroll"></main>
 
-    <!-- 底部固定区：液态玻璃记账栏 + 实底隔离层3按键 -->
+    <!-- 底部固定区：语音识别气泡 + 液态玻璃记账栏 + 实底隔离层3按键 -->
     <div class="bottom-glass-dock">
+      <div id="voice-status" class="voice-status hidden">
+        <div class="voice-waves"><span></span><span></span><span></span><span></span></div>
+        <span id="voice-live-text" class="voice-live-text">正在聆听… 直接说如「午饭十八块五」</span>
+        <button class="voice-stop-btn" onclick="stopVoiceEntry(false)">完成</button>
+      </div>
+
       <div class="glass-entry-wrap">
         <div class="glass-entry-bar">
           <input
             id="quick-input"
             class="glass-entry-input"
             type="text"
-            placeholder="快速记一笔，如：午饭 18.5"
+            placeholder="说或输入，如：午饭 18.5"
             oninput="onQuickInputChange(this.value)"
             onkeydown="if(event.key==='Enter') submitQuickEntry()"
           />
-          <button id="quick-send-btn" class="glass-circle-btn" title="记一笔" onclick="submitQuickEntry()">
+          <button id="quick-send-btn" class="glass-circle-btn ready hidden" title="确认记账" onclick="submitQuickEntry()">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          </button>
+          <button id="quick-mic-btn" class="glass-circle-btn" title="语音记账" onclick="toggleVoiceEntry()">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 10.5a7 7 0 0 0 14 0"/><line x1="12" y1="17.5" x2="12" y2="21.5"/><line x1="9" y1="21.5" x2="15" y2="21.5"/></svg>
           </button>
           <button class="glass-circle-btn" title="打开计算器键盘" onclick="openRecordModal()">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -1332,48 +1391,320 @@ function clearAllRecords() {
   saveState(); render(); showToast('已清空账单，可正式开始记账');
 }
 
-// ========== 底部固定玻璃记账交互 ==========
+// ========== 底部固定玻璃记账 + 语音转文字智能识别 ==========
 function onQuickInputChange(val) {
-  const btn = document.getElementById('quick-send-btn');
-  if (!btn) return;
-  btn.classList.toggle('ready', Boolean((val || '').trim()));
+  const hasText = Boolean((val || '').trim());
+  const sendBtn = document.getElementById('quick-send-btn');
+  const micBtn = document.getElementById('quick-mic-btn');
+  if (sendBtn) sendBtn.classList.toggle('hidden', !hasText);
+  if (micBtn && !voiceState.active) micBtn.classList.toggle('hidden', hasText);
+}
+
+// 中文口语数字解析（支持：十八块五、三百五、两百零五、十五块半、九毛五、八千五、18块5 等）
+const CN_DIGITS = { '零': 0, '〇': 0, '一': 1, '二': 2, '两': 2, '俩': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 };
+const CN_UNITS = { '十': 10, '百': 100, '千': 1000, '万': 10000 };
+
+function parseChineseInt(str) {
+  if (!str) return NaN;
+  if (/^\d+$/.test(str)) return parseInt(str, 10);
+  // 处理省略末位单位的口语，如 "三百五" -> 350, "两千五" -> 2500, "一万二" -> 12000
+  const shortMatch = str.match(/^([一二两三四五六七八九])([百千万])([一二三四五六七八九])$/);
+  if (shortMatch) {
+    const unit = CN_UNITS[shortMatch[2]];
+    return CN_DIGITS[shortMatch[1]] * unit + CN_DIGITS[shortMatch[3]] * (unit / 10);
+  }
+  let total = 0, section = 0, num = 0, hasNum = false;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    if (CN_DIGITS[ch] !== undefined) {
+      num = CN_DIGITS[ch];
+      hasNum = true;
+    } else if (CN_UNITS[ch] !== undefined) {
+      const unit = CN_UNITS[ch];
+      if (unit === 10000) {
+        section = (section + (hasNum ? num : 1)) * 10000;
+        total += section;
+        section = 0;
+      } else {
+        const val = hasNum ? num : (unit === 10 ? 1 : 0);
+        section += val * unit;
+      }
+      num = 0;
+      hasNum = false;
+    } else {
+      return NaN;
+    }
+  }
+  return total + section + num;
+}
+
+function parseSpokenAmount(text) {
+  const s = (text || '').replace(/，|。|！|？|,|!|\?/g, ' ').trim();
+  const numCls = '[0-9零〇一二两俩三四五六七八九十百千万]';
+
+  // 1) 纯小数或阿拉伯数字带口语角分：如 "18.5"、"18块5"、"18元5角"、"18块半"
+  const mixedDec = s.match(/([+-]?\d+(?:\.\d{1,2})?)\s*(?:块钱|块|元)?\s*(半|[0-9一二三四五六七八九](?:毛|角)?(?:[0-9一二三四五六七八九]分)?)?(?=\s|$|[^0-9.])/);
+  if (mixedDec && /\d/.test(mixedDec[1])) {
+    let base = parseFloat(mixedDec[1]);
+    let matched = mixedDec[0];
+    const tail = mixedDec[2] || '';
+    if (!mixedDec[1].includes('.') && tail) {
+      if (tail === '半') base += 0.5;
+      else {
+        const jiaoCh = tail[0];
+        const jiao = /\d/.test(jiaoCh) ? parseInt(jiaoCh, 10) : (CN_DIGITS[jiaoCh] || 0);
+        const fenM = tail.match(/([0-9一二三四五六七八九])分/);
+        const fen = fenM ? (/\d/.test(fenM[1]) ? parseInt(fenM[1], 10) : (CN_DIGITS[fenM[1]] || 0)) : 0;
+        // 仅当中间带有 块/元 或尾部带 毛/角/分 时才算小数
+        if (/块|元|毛|角|分/.test(matched)) base += jiao * 0.1 + fen * 0.01;
+        else matched = mixedDec[1];
+      }
+    }
+    return { amount: round2(Math.abs(base)), isPlus: mixedDec[1].startsWith('+'), isMinus: mixedDec[1].startsWith('-'), rawMatch: matched };
+  }
+
+  // 2) 中文带点小数：如 "十八点五"
+  const cnDot = s.match(new RegExp(`(${numCls}+)点([零〇一二三四五六七八九]{1,2})(?:块钱|块|元)?`));
+  if (cnDot) {
+    const intPart = parseChineseInt(cnDot[1]);
+    if (!isNaN(intPart)) {
+      const decDigits = cnDot[2].split('').map(c => CN_DIGITS[c] ?? 0).join('');
+      const val = parseFloat(`${intPart}.${decDigits}`);
+      return { amount: round2(val), isPlus: false, isMinus: false, rawMatch: cnDot[0] };
+    }
+  }
+
+  // 3) 中文口语几块几 / 几块半 / 几毛几分：如 "十八块五"、"两块半"、"九毛五"、"两百零五元"
+  const cnYuan = s.match(new RegExp(`(${numCls}+)(?:块钱|块|元)(半|[一二三四五六七八九])?(?:毛|角)?(?:([一二三四五六七八九])分)?`));
+  if (cnYuan) {
+    const intPart = parseChineseInt(cnYuan[1]);
+    if (!isNaN(intPart)) {
+      let val = intPart;
+      if (cnYuan[2] === '半') val += 0.5;
+      else if (cnYuan[2]) val += (CN_DIGITS[cnYuan[2]] || 0) * 0.1;
+      if (cnYuan[3]) val += (CN_DIGITS[cnYuan[3]] || 0) * 0.01;
+      return { amount: round2(val), isPlus: false, isMinus: false, rawMatch: cnYuan[0] };
+    }
+  }
+
+  const cnJiao = s.match(/([一二三四五六七八九])(?:毛|角)(半|([一二三四五六七八九])分?)?/);
+  if (cnJiao) {
+    let val = (CN_DIGITS[cnJiao[1]] || 0) * 0.1;
+    if (cnJiao[2] === '半') val += 0.05;
+    else if (cnJiao[3]) val += (CN_DIGITS[cnJiao[3]] || 0) * 0.01;
+    return { amount: round2(val), isPlus: false, isMinus: false, rawMatch: cnJiao[0] };
+  }
+
+  // 4) 纯中文整数：如 "咖啡二十"、"发工资八千五"
+  const cnPure = s.match(new RegExp(`([一二两俩三四五六七八九十百千万][零〇一二两俩三四五六七八九十百千万]*)`));
+  if (cnPure) {
+    const intPart = parseChineseInt(cnPure[1]);
+    if (!isNaN(intPart) && intPart > 0) {
+      return { amount: round2(intPart), isPlus: false, isMinus: false, rawMatch: cnPure[0] };
+    }
+  }
+  return null;
+}
+
+function parseEntryText(rawText) {
+  const raw = (rawText || '').trim();
+  if (!raw) return null;
+  const amtInfo = parseSpokenAmount(raw);
+  if (!amtInfo || !amtInfo.amount || amtInfo.amount <= 0) return null;
+
+  let type = amtInfo.isPlus ? 'income' : 'expense';
+  const rules = [
+    ['income', 'salary', ['工资', '薪水', '发薪', '奖金', '年终奖']],
+    ['income', 'side', ['兼职', '外快', '报销', '稿费']],
+    ['income', 'invest', ['理财', '分红', '利息', '基金赚', '股票赚']],
+    ['income', 'gift', ['红包', '收红包', '礼金', '转账收入', '收到', '进账', '收入']],
+    ['expense', 'snack', ['零食', '奶茶', '咖啡', '拿铁', '美式', '甜品', '水果', '雪糕', '蛋糕', '饮料', '可乐', '面包']],
+    ['expense', 'food', ['饭', '餐', '早饭', '早餐', '午饭', '午餐', '晚饭', '晚餐', '外卖', '面', '火锅', '烧烤', '快餐', '食堂', '盒饭', '汉堡', '鸡', '米线', '麻辣烫']],
+    ['expense', 'transport', ['地铁', '公交', '打车', '滴滴', '高铁', '火车', '停车', '加油', '交通', '车费', '骑车', '单车']],
+    ['expense', 'shopping', ['淘宝', '京东', '拼多多', '衣服', '裤子', '鞋', '耳机', '数码', '购物', '护肤', '化妆品', '快递']],
+    ['expense', 'daily', ['纸巾', '日用', '超市', '洗发', '洗衣液', '生活用品', '牙膏']],
+    ['expense', 'entertainment', ['电影', '游戏', '演出', 'ktv', '会员', '娱乐', '门票']],
+    ['expense', 'medical', ['药', '医院', '看病', '体检', '挂号']],
+    ['expense', 'housing', ['房租', '物业', '宽带', '水费', '电费', '燃气']]
+  ];
+
+  let catId = type === 'income' ? 'income_other' : 'other';
+  const lower = raw.toLowerCase();
+  for (const [rt, rc, words] of rules) {
+    if (words.some(w => lower.includes(w))) {
+      catId = rc;
+      if (!amtInfo.isMinus) type = rt;
+      break;
+    }
+  }
+
+  let note = raw
+    .replace(amtInfo.rawMatch, ' ')
+    .replace(/^(?:今天|刚刚|刚才|帮我记一笔|记一笔|记账|我|去)/g, '')
+    .replace(/(?:花了|用了|消费了|支付了|付了|给了|一共|大概|左右|总共|收到|进账|块钱|块|元|rmb|¥|[，。！？,!?\s]+)/gi, ' ')
+    .trim();
+  const meta = CAT_MAP[catId] || EXPENSE_CATS[8];
+  if (!note) note = meta.name;
+
+  return { type, categoryId: catId, amount: amtInfo.amount, note, meta };
+}
+
+function addParsedEntry(rawText) {
+  const parsed = parseEntryText(rawText);
+  if (!parsed) return false;
+  const todayStr = getTodayStr();
+  const date = todayStr.startsWith(state.monthStr) ? todayStr : `${state.monthStr}-01`;
+  state.records.unshift({
+    id: 'r_' + Date.now(),
+    ledgerId: state.ledgerId === 'all' ? 'daily' : state.ledgerId,
+    type: parsed.type,
+    categoryId: parsed.categoryId,
+    amount: parsed.amount,
+    note: parsed.note,
+    date,
+    time: getNowTime()
+  });
+  saveState();
+  render();
+  showIsland({ title: '记账成功', icon: parsed.meta.icon, item: parsed.note, amount: parsed.amount, type: parsed.type });
+  return true;
 }
 
 function submitQuickEntry() {
   const el = document.getElementById('quick-input');
   const raw = (el && el.value || '').trim();
-  const match = raw.match(/([+-]?\d+(?:\.\d{1,2})?)/);
-  if (!match) { showToast('请输入内容和金额，如：午饭 18.5'); return; }
-  const amount = round2(Math.abs(parseFloat(match[1])));
-  if (!amount) return;
-  let type = match[1].startsWith('+') ? 'income' : 'expense';
-  const note = raw.replace(match[0], '').replace(/元|块|¥/g, '').trim();
-  const rules = [
-    ['income', 'salary', ['工资', '薪水', '奖金']],
-    ['expense', 'snack', ['零食', '奶茶', '咖啡', '水果']],
-    ['expense', 'food', ['饭', '餐', '外卖', '面', '火锅', '快餐']],
-    ['expense', 'transport', ['地铁', '公交', '打车', '高铁', '车费']],
-    ['expense', 'shopping', ['买', '淘宝', '衣服', '耳机', '购物']],
-    ['expense', 'daily', ['纸巾', '日用', '超市']],
-    ['expense', 'entertainment', ['电影', '游戏', '娱乐']]
-  ];
-  let catId = type === 'income' ? 'income_other' : 'other';
-  for (const [rt, rc, words] of rules) {
-    if (words.some(w => raw.includes(w))) { catId = rc; if (!match[1].startsWith('-')) type = rt; break; }
+  if (!addParsedEntry(raw)) {
+    showToast('请输入内容和金额，如：午饭 18.5');
+    return;
   }
-  const todayStr = getTodayStr();
-  const date = todayStr.startsWith(state.monthStr) ? todayStr : `${state.monthStr}-01`;
-  const meta = CAT_MAP[catId] || EXPENSE_CATS[8];
-  const label = note || meta.name;
-  state.records.unshift({
-    id: 'r_' + Date.now(), ledgerId: state.ledgerId === 'all' ? 'daily' : state.ledgerId,
-    type, categoryId: catId, amount, note: label, date, time: getNowTime()
-  });
   if (el) { el.value = ''; el.blur(); }
   onQuickInputChange('');
-  saveState();
-  render();
-  showIsland({ title: '记账成功', icon: meta.icon, item: label, amount, type });
+}
+
+// ========== 语音转文字识别（Web Speech API，支持 iPhone Safari / Android Chrome） ==========
+const voiceState = { active: false, rec: null, transcript: '', committed: false };
+
+function setVoiceUI(active, liveText = '') {
+  voiceState.active = active;
+  const statusEl = document.getElementById('voice-status');
+  const textEl = document.getElementById('voice-live-text');
+  const micBtn = document.getElementById('quick-mic-btn');
+  const sendBtn = document.getElementById('quick-send-btn');
+  if (statusEl) statusEl.classList.toggle('hidden', !active);
+  if (textEl && liveText) textEl.textContent = liveText;
+  if (micBtn) {
+    micBtn.classList.toggle('listening', active);
+    if (active) micBtn.classList.remove('hidden');
+  }
+  if (sendBtn && active) sendBtn.classList.add('hidden');
+  if (!active) {
+    const inp = document.getElementById('quick-input');
+    onQuickInputChange(inp ? inp.value : '');
+  }
+}
+
+function finalizeVoiceTranscript() {
+  if (voiceState.committed) return;
+  const spoken = (voiceState.transcript || '').trim();
+  voiceState.committed = true;
+  voiceState.transcript = '';
+  setVoiceUI(false);
+
+  if (!spoken) return;
+  if (!addParsedEntry(spoken)) {
+    const inp = document.getElementById('quick-input');
+    if (inp) {
+      inp.value = spoken;
+      onQuickInputChange(spoken);
+      inp.focus();
+    }
+    showToast(`已识别「${spoken}」，请补充金额`);
+  }
+}
+
+function stopVoiceEntry(cancelOnly = false) {
+  if (cancelOnly) voiceState.committed = true;
+  if (voiceState.rec) {
+    try { voiceState.rec.stop(); } catch (e) {}
+  }
+  if (!cancelOnly) finalizeVoiceTranscript();
+  else setVoiceUI(false);
+}
+
+function toggleVoiceEntry() {
+  if (voiceState.active) {
+    stopVoiceEntry(false);
+    return;
+  }
+
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    const inp = document.getElementById('quick-input');
+    if (inp) inp.focus();
+    showToast('当前环境请直接点键盘右下角 🎙 语音输入');
+    return;
+  }
+
+  try {
+    const rec = new SR();
+    rec.lang = 'zh-CN';
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 1;
+
+    voiceState.rec = rec;
+    voiceState.transcript = '';
+    voiceState.committed = false;
+    setVoiceUI(true, '正在聆听… 直接说如「午饭十八块五」');
+
+    rec.onresult = (event) => {
+      let interim = '';
+      let finalStr = '';
+      for (let i = 0; i < event.results.length; i++) {
+        const res = event.results[i];
+        const seg = res[0] ? res[0].transcript : '';
+        if (res.isFinal) finalStr += seg;
+        else interim += seg;
+      }
+      const merged = (finalStr || interim).trim();
+      if (merged) {
+        voiceState.transcript = merged;
+        setVoiceUI(true, `“${merged}”`);
+      }
+      if (finalStr.trim()) {
+        finalizeVoiceTranscript();
+      }
+    };
+
+    rec.onerror = (e) => {
+      voiceState.committed = true;
+      setVoiceUI(false);
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        showToast('请允许麦克风权限，或用键盘 🎙 语音输入');
+      } else if (e.error === 'no-speech') {
+        showToast('没听到声音，点麦克风再试一次');
+      } else {
+        const inp = document.getElementById('quick-input');
+        if (inp) inp.focus();
+        showToast('语音服务暂不可用，可用键盘 🎙 听写');
+      }
+    };
+
+    rec.onend = () => {
+      if (!voiceState.committed) {
+        finalizeVoiceTranscript();
+      } else {
+        setVoiceUI(false);
+      }
+    };
+
+    rec.start();
+  } catch (err) {
+    setVoiceUI(false);
+    const inp = document.getElementById('quick-input');
+    if (inp) inp.focus();
+    showToast('请点击键盘右下角 🎙 语音输入');
+  }
 }
 
 // ========== 弹层系统 ==========
