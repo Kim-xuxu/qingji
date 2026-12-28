@@ -354,6 +354,7 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
+      pointer-events: none;
       transform: translateY(28px) scale(0.97);
       opacity: 0;
       transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, bottom 0.16s ease-out;
@@ -368,8 +369,10 @@
       align-items: flex-start;
       gap: 8px;
       padding: 0 2px;
+      pointer-events: none;
     }
     .composer-chip {
+      pointer-events: auto;
       display: inline-flex;
       align-items: center;
       gap: 7px;
@@ -385,6 +388,7 @@
     }
     .composer-chip:active { transform: scale(0.96); opacity: 0.85; }
     .composer-card {
+      pointer-events: auto;
       background: var(--card);
       border-radius: 26px;
       padding: 14px 14px 14px;
@@ -769,9 +773,9 @@
       </div>
     </div>
 
-    <!-- 仿视频全屏毛玻璃展开记账浮层（常驻布局以支持 iOS 同步直接拉起键盘） -->
-    <div id="composer-overlay" class="composer-overlay" onclick="closeComposer()">
-      <div id="composer-stage" class="composer-stage" onclick="event.stopPropagation()">
+    <!-- 仿视频全屏毛玻璃展开记账浮层（常驻布局以支持 iOS 同步直接拉起键盘与单次点击空白即收起） -->
+    <div id="composer-overlay" class="composer-overlay">
+      <div id="composer-stage" class="composer-stage">
         <!-- 悬浮快捷建议胶囊 -->
         <div id="composer-chips" class="composer-chips"></div>
 
@@ -1681,6 +1685,39 @@ if (window.visualViewport) {
   window.visualViewport.addEventListener('scroll', updateComposerKeyboardOffset);
 }
 
+// 关键修复：iOS 键盘弹出时点空白处会吞掉 click 事件只触发 touchstart/blur；
+// 绑定 touchstart/mousedown 在任意空白区（含快捷胶囊右侧空白）一步同时收起键盘与浮层，点键盘自带 ✓ 也一并收起
+let composerInternalTap = false;
+function initComposerDismiss() {
+  const overlay = document.getElementById('composer-overlay');
+  const inp = document.getElementById('composer-input');
+  if (!overlay) return;
+
+  const onBackdropTouch = (e) => {
+    if (!composerOpen) return;
+    if (e.target.closest('.composer-card') || e.target.closest('.composer-chip')) {
+      composerInternalTap = true;
+      setTimeout(() => { composerInternalTap = false; }, 350);
+      return;
+    }
+    if (e.cancelable) e.preventDefault();
+    closeComposer();
+  };
+
+  overlay.addEventListener('touchstart', onBackdropTouch, { passive: false });
+  overlay.addEventListener('mousedown', onBackdropTouch);
+
+  if (inp) {
+    inp.addEventListener('blur', () => {
+      setTimeout(() => {
+        if (composerOpen && !composerInternalTap && !voiceState.active && document.activeElement !== inp) {
+          closeComposer();
+        }
+      }, 120);
+    });
+  }
+}
+
 // 中文口语数字解析（支持：十八块五、三百五、两百零五、十五块半、九毛五、八千五、18块5 等）
 const CN_DIGITS = { '零': 0, '〇': 0, '一': 1, '二': 2, '两': 2, '俩': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 };
 const CN_UNITS = { '十': 10, '百': 100, '千': 1000, '万': 10000 };
@@ -2340,6 +2377,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 }
 
 initSwipeGestures();
+initComposerDismiss();
 render();
 </script>
 </body>
