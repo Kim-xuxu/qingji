@@ -313,17 +313,178 @@
       border: 1px solid var(--glass-outer-border);
       box-shadow: var(--glass-shadow);
     }
-    .glass-entry-input {
+    .glass-entry-trigger {
       flex: 1;
       min-width: 0;
       height: 100%;
+      display: flex;
+      align-items: center;
+      font-size: 14px;
+      color: var(--muted);
+      text-align: left;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      opacity: 0.88;
+    }
+
+    /* 仿视频：全屏毛玻璃背景 + 快捷建议胶囊 + 白色圆角展开记账卡片 */
+    .composer-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 50;
+      background: rgba(15, 23, 42, 0.14);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      opacity: 0;
+      transition: opacity 0.24s ease;
+    }
+    .composer-overlay.open { opacity: 1; }
+    .composer-stage {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: calc(14px + env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transform: translateY(28px) scale(0.97);
+      opacity: 0;
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, bottom 0.16s ease-out;
+    }
+    .composer-overlay.open .composer-stage {
+      transform: translateY(0) scale(1);
+      opacity: 1;
+    }
+    .composer-chips {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 0 2px;
+    }
+    .composer-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 9px 14px;
+      border-radius: 16px;
+      background: var(--card);
+      color: var(--fg);
+      font-size: 13px;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+      transition: transform 0.14s ease, opacity 0.14s ease;
+    }
+    .composer-chip:active { transform: scale(0.96); opacity: 0.85; }
+    .composer-card {
+      background: var(--card);
+      border-radius: 26px;
+      padding: 14px 14px 14px;
+      border: 1px solid var(--border);
+      box-shadow: 0 14px 40px rgba(15, 23, 42, 0.14);
+    }
+    .composer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 4px 12px;
+    }
+    .composer-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--fg);
+    }
+    .manual-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--subtle);
+      color: var(--fg);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .manual-pill:active { opacity: 0.75; }
+    .composer-box {
+      position: relative;
+      border-radius: 18px;
+      background: var(--subtle);
+      padding: 12px 12px 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .composer-textarea {
+      width: 100%;
+      min-height: 54px;
+      max-height: 110px;
       border: none;
       background: transparent;
       outline: none;
-      font-size: 14px;
+      resize: none;
+      font-size: 15px;
+      line-height: 1.45;
       color: var(--fg);
+      font-family: inherit;
     }
-    .glass-entry-input::placeholder { color: var(--muted); opacity: 0.85; }
+    .composer-textarea::placeholder { color: var(--weak); }
+    .composer-box-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .composer-voice-hint {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: #FA3E48;
+      font-weight: 500;
+    }
+    .composer-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-left: auto;
+    }
+    .composer-icon-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      background: transparent;
+      transition: all 0.16s ease;
+    }
+    .composer-icon-btn:active { transform: scale(0.92); background: rgba(15, 23, 42, 0.06); }
+    .composer-icon-btn.listening {
+      background: #FA3E48;
+      color: #FFFFFF;
+      animation: micPulse 1.25s infinite ease-in-out;
+    }
+    .composer-send-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(148, 163, 184, 0.32);
+      color: #FFFFFF;
+      transition: all 0.18s ease;
+    }
+    .composer-send-btn.ready {
+      background: var(--primary);
+      color: #FFFFFF;
+      box-shadow: 0 4px 12px rgba(46, 100, 254, 0.35);
+    }
+    .composer-send-btn:active { transform: scale(0.92); }
     .glass-circle-btn {
       width: 36px; height: 36px;
       border-radius: 50%;
@@ -573,31 +734,15 @@
     <!-- 主内容 -->
     <main id="app-main" class="main-scroll"></main>
 
-    <!-- 底部固定区：语音识别气泡 + 液态玻璃记账栏 + 实底隔离层3按键 -->
+    <!-- 底部固定区：液态玻璃触发条 + 实底隔离层3按键 -->
     <div class="bottom-glass-dock">
-      <div id="voice-status" class="voice-status hidden">
-        <div class="voice-waves"><span></span><span></span><span></span><span></span></div>
-        <span id="voice-live-text" class="voice-live-text">正在聆听… 直接说如「午饭十八块五」</span>
-        <button class="voice-stop-btn" onclick="stopVoiceEntry(false)">完成</button>
-      </div>
-
       <div class="glass-entry-wrap">
         <div class="glass-entry-bar">
-          <input
-            id="quick-input"
-            class="glass-entry-input"
-            type="text"
-            placeholder="说或输入，如：午饭 18.5"
-            oninput="onQuickInputChange(this.value)"
-            onkeydown="if(event.key==='Enter') submitQuickEntry()"
-          />
-          <button id="quick-send-btn" class="glass-circle-btn ready hidden" title="确认记账" onclick="submitQuickEntry()">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-          </button>
-          <button id="quick-mic-btn" class="glass-circle-btn" title="语音记账" onclick="toggleVoiceEntry()">
+          <button class="glass-entry-trigger" onclick="openComposer(false)">说或输入，如：午饭 18.5</button>
+          <button class="glass-circle-btn" title="语音记账" onclick="openComposer(true)">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 10.5a7 7 0 0 0 14 0"/><line x1="12" y1="17.5" x2="12" y2="21.5"/><line x1="9" y1="21.5" x2="15" y2="21.5"/></svg>
           </button>
-          <button class="glass-circle-btn" title="打开计算器键盘" onclick="openRecordModal()">
+          <button class="glass-circle-btn" title="手动记账键盘" onclick="openRecordModal()">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           </button>
         </div>
@@ -615,6 +760,51 @@
             <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4.5"/><path d="M8.5 15.5v-3.5"/><path d="M12 15.5V8.5"/><path d="M15.5 15.5v-5"/></svg>
           </button>
         </nav>
+      </div>
+    </div>
+
+    <!-- 仿视频全屏毛玻璃展开记账浮层 -->
+    <div id="composer-overlay" class="composer-overlay hidden" onclick="closeComposer()">
+      <div id="composer-stage" class="composer-stage" onclick="event.stopPropagation()">
+        <!-- 悬浮快捷建议胶囊 -->
+        <div id="composer-chips" class="composer-chips"></div>
+
+        <!-- 白色圆角展开输入卡片 -->
+        <div class="composer-card">
+          <div class="composer-head">
+            <span class="composer-title">记一笔什么？</span>
+            <button class="manual-pill" onclick="switchToManualSheet()">
+              <span>⇄</span><span>手动记账</span>
+            </button>
+          </div>
+          <div class="composer-box">
+            <textarea
+              id="composer-input"
+              class="composer-textarea"
+              rows="2"
+              placeholder="发消息或点麦克风说话，如：午饭十八块五..."
+              oninput="onComposerInputChange(this.value)"
+              onkeydown="if(event.key==='Enter' && !event.shiftKey){ event.preventDefault(); submitComposerEntry(); }"
+            ></textarea>
+            <div class="composer-box-foot">
+              <div id="composer-voice-hint" class="composer-voice-hint hidden">
+                <div class="voice-waves"><span></span><span></span><span></span><span></span></div>
+                <span>正在聆听… 说完自动识别</span>
+              </div>
+              <div class="composer-actions">
+                <button id="composer-mic-btn" class="composer-icon-btn" title="语音输入" onclick="toggleVoiceEntry()">
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 10.5a7 7 0 0 0 14 0"/><line x1="12" y1="17.5" x2="12" y2="21.5"/><line x1="9" y1="21.5" x2="15" y2="21.5"/></svg>
+                </button>
+                <button class="composer-icon-btn" title="手动记账" onclick="switchToManualSheet()">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                </button>
+                <button id="composer-send-btn" class="composer-send-btn" title="发送记账" onclick="submitComposerEntry()">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="6 11 12 5 18 11"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -1391,13 +1581,98 @@ function clearAllRecords() {
   saveState(); render(); showToast('已清空账单，可正式开始记账');
 }
 
-// ========== 底部固定玻璃记账 + 语音转文字智能识别 ==========
-function onQuickInputChange(val) {
-  const hasText = Boolean((val || '').trim());
-  const sendBtn = document.getElementById('quick-send-btn');
-  const micBtn = document.getElementById('quick-mic-btn');
-  if (sendBtn) sendBtn.classList.toggle('hidden', !hasText);
-  if (micBtn && !voiceState.active) micBtn.classList.toggle('hidden', hasText);
+// ========== 仿视频全屏毛玻璃展开记账 + 语音转文字智能识别 ==========
+let composerOpen = false;
+
+function buildComposerChips() {
+  const chipsEl = document.getElementById('composer-chips');
+  if (!chipsEl) return;
+  const presets = [
+    { icon: '🍜', text: '午饭 18' },
+    { icon: '☕', text: '咖啡 16' },
+    { icon: '🚇', text: '地铁 10' }
+  ];
+  chipsEl.innerHTML = presets.map(p =>
+    `<button class="composer-chip" onclick="pickComposerChip('${p.text}')"><span>${p.icon}</span><span>${p.text}</span></button>`
+  ).join('');
+}
+
+function updateComposerKeyboardOffset() {
+  const stage = document.getElementById('composer-stage');
+  if (!stage || !composerOpen) return;
+  const vv = window.visualViewport;
+  if (vv) {
+    const kbHeight = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    stage.style.bottom = kbHeight > 40 ? `${Math.round(kbHeight + 10)}px` : `calc(14px + env(safe-area-inset-bottom))`;
+  }
+}
+
+function openComposer(startVoice = false) {
+  buildComposerChips();
+  const overlay = document.getElementById('composer-overlay');
+  const inp = document.getElementById('composer-input');
+  composerOpen = true;
+  overlay.classList.remove('hidden');
+  void overlay.offsetWidth;
+  overlay.classList.add('open');
+  onComposerInputChange(inp ? inp.value : '');
+  updateComposerKeyboardOffset();
+
+  if (startVoice) {
+    setTimeout(() => toggleVoiceEntry(), 80);
+  } else if (inp) {
+    setTimeout(() => inp.focus(), 80);
+  }
+}
+
+function closeComposer() {
+  if (voiceState.active) stopVoiceEntry(true);
+  composerOpen = false;
+  const overlay = document.getElementById('composer-overlay');
+  const inp = document.getElementById('composer-input');
+  if (inp) inp.blur();
+  overlay.classList.remove('open');
+  setTimeout(() => {
+    if (!composerOpen) overlay.classList.add('hidden');
+  }, 240);
+}
+
+function switchToManualSheet() {
+  const inp = document.getElementById('composer-input');
+  const draft = (inp && inp.value || '').trim();
+  if (inp) inp.value = '';
+  closeComposer();
+  setTimeout(() => {
+    openRecordModal();
+    if (draft) {
+      const p = parseEntryText(draft);
+      if (p) {
+        recForm.type = p.type;
+        recForm.categoryId = p.categoryId;
+        recForm.expr = String(p.amount);
+        recForm.note = p.note;
+        renderRecordModal();
+      }
+    }
+  }, 120);
+}
+
+function pickComposerChip(text) {
+  const inp = document.getElementById('composer-input');
+  if (!inp) return;
+  inp.value = text;
+  onComposerInputChange(text);
+  inp.focus();
+}
+
+function onComposerInputChange(val) {
+  const sendBtn = document.getElementById('composer-send-btn');
+  if (sendBtn) sendBtn.classList.toggle('ready', Boolean((val || '').trim()));
+}
+
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', updateComposerKeyboardOffset);
+  window.visualViewport.addEventListener('scroll', updateComposerKeyboardOffset);
 }
 
 // 中文口语数字解析（支持：十八块五、三百五、两百零五、十五块半、九毛五、八千五、18块5 等）
@@ -1570,15 +1845,16 @@ function addParsedEntry(rawText) {
   return true;
 }
 
-function submitQuickEntry() {
-  const el = document.getElementById('quick-input');
+function submitComposerEntry() {
+  const el = document.getElementById('composer-input');
   const raw = (el && el.value || '').trim();
   if (!addParsedEntry(raw)) {
     showToast('请输入内容和金额，如：午饭 18.5');
     return;
   }
   if (el) { el.value = ''; el.blur(); }
-  onQuickInputChange('');
+  onComposerInputChange('');
+  closeComposer();
 }
 
 // ========== 语音转文字识别（Web Speech API，支持 iPhone Safari / Android Chrome） ==========
@@ -1586,20 +1862,14 @@ const voiceState = { active: false, rec: null, transcript: '', committed: false 
 
 function setVoiceUI(active, liveText = '') {
   voiceState.active = active;
-  const statusEl = document.getElementById('voice-status');
-  const textEl = document.getElementById('voice-live-text');
-  const micBtn = document.getElementById('quick-mic-btn');
-  const sendBtn = document.getElementById('quick-send-btn');
-  if (statusEl) statusEl.classList.toggle('hidden', !active);
-  if (textEl && liveText) textEl.textContent = liveText;
-  if (micBtn) {
-    micBtn.classList.toggle('listening', active);
-    if (active) micBtn.classList.remove('hidden');
-  }
-  if (sendBtn && active) sendBtn.classList.add('hidden');
-  if (!active) {
-    const inp = document.getElementById('quick-input');
-    onQuickInputChange(inp ? inp.value : '');
+  const hintEl = document.getElementById('composer-voice-hint');
+  const micBtn = document.getElementById('composer-mic-btn');
+  const inp = document.getElementById('composer-input');
+  if (hintEl) hintEl.classList.toggle('hidden', !active);
+  if (micBtn) micBtn.classList.toggle('listening', active);
+  if (inp && liveText) {
+    inp.value = liveText;
+    onComposerInputChange(liveText);
   }
 }
 
@@ -1611,14 +1881,19 @@ function finalizeVoiceTranscript() {
   setVoiceUI(false);
 
   if (!spoken) return;
-  if (!addParsedEntry(spoken)) {
-    const inp = document.getElementById('quick-input');
+  if (addParsedEntry(spoken)) {
+    const inp = document.getElementById('composer-input');
+    if (inp) inp.value = '';
+    onComposerInputChange('');
+    closeComposer();
+  } else {
+    const inp = document.getElementById('composer-input');
     if (inp) {
       inp.value = spoken;
-      onQuickInputChange(spoken);
+      onComposerInputChange(spoken);
       inp.focus();
     }
-    showToast(`已识别「${spoken}」，请补充金额`);
+    showToast(`已识别「${spoken}」，请补充金额后点 ↑`);
   }
 }
 
@@ -1639,7 +1914,7 @@ function toggleVoiceEntry() {
 
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
-    const inp = document.getElementById('quick-input');
+    const inp = document.getElementById('composer-input');
     if (inp) inp.focus();
     showToast('当前环境请直接点键盘右下角 🎙 语音输入');
     return;
@@ -1655,7 +1930,9 @@ function toggleVoiceEntry() {
     voiceState.rec = rec;
     voiceState.transcript = '';
     voiceState.committed = false;
-    setVoiceUI(true, '正在聆听… 直接说如「午饭十八块五」');
+    const inp = document.getElementById('composer-input');
+    if (inp) inp.blur();
+    setVoiceUI(true);
 
     rec.onresult = (event) => {
       let interim = '';
@@ -1669,7 +1946,7 @@ function toggleVoiceEntry() {
       const merged = (finalStr || interim).trim();
       if (merged) {
         voiceState.transcript = merged;
-        setVoiceUI(true, `“${merged}”`);
+        setVoiceUI(true, merged);
       }
       if (finalStr.trim()) {
         finalizeVoiceTranscript();
@@ -1684,8 +1961,8 @@ function toggleVoiceEntry() {
       } else if (e.error === 'no-speech') {
         showToast('没听到声音，点麦克风再试一次');
       } else {
-        const inp = document.getElementById('quick-input');
-        if (inp) inp.focus();
+        const el = document.getElementById('composer-input');
+        if (el) el.focus();
         showToast('语音服务暂不可用，可用键盘 🎙 听写');
       }
     };
@@ -1701,8 +1978,8 @@ function toggleVoiceEntry() {
     rec.start();
   } catch (err) {
     setVoiceUI(false);
-    const inp = document.getElementById('quick-input');
-    if (inp) inp.focus();
+    const el = document.getElementById('composer-input');
+    if (el) el.focus();
     showToast('请点击键盘右下角 🎙 语音输入');
   }
 }
