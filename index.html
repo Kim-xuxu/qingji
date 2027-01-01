@@ -576,23 +576,39 @@
       padding: 8px 20px calc(8px + env(safe-area-inset-bottom));
     }
     .glass-tabbar {
-      display: flex;
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
       align-items: center;
-      justify-content: space-around;
       height: 46px;
+    }
+    .tab-slider {
+      position: absolute;
+      top: 0; bottom: 0; left: 0;
+      width: 33.3333%;
+      pointer-events: none;
+      z-index: 1;
+      transition: transform 0.18s cubic-bezier(0.25, 1, 0.5, 1);
+      will-change: transform;
+    }
+    .tab-slider-pill {
+      height: 42px;
+      margin: 2px 10px;
+      border-radius: 999px;
+      background: var(--subtle);
+      border: 1px solid var(--border);
+      box-shadow: var(--glass-pill-shadow);
     }
     .glass-tab-btn {
       position: relative;
+      z-index: 2;
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 6px;
-      min-width: 78px;
-      height: 42px;
-      padding: 0 18px;
+      height: 46px;
       border-radius: 999px;
       color: var(--muted);
-      transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      touch-action: manipulation;
     }
     .glass-tab-btn svg {
       width: 23px; height: 23px;
@@ -601,11 +617,8 @@
     }
     .glass-tab-btn.active {
       color: var(--fg);
-      background: var(--subtle);
-      border: 1px solid var(--border);
-      box-shadow: var(--glass-pill-shadow);
     }
-    .glass-tab-btn:active { transform: scale(0.94); }
+    .glass-tab-btn:active svg { transform: scale(0.9); }
 
     /* 底部弹层 */
     .modal-mask {
@@ -764,6 +777,7 @@
 
       <div class="glass-tabbar-shelf" onclick="event.stopPropagation()">
         <nav class="glass-tabbar" aria-label="主导航">
+          <div id="tab-slider" class="tab-slider"><div class="tab-slider-pill"></div></div>
           <button id="tab-index" class="glass-tab-btn" aria-label="记录" onclick="switchTab('index')">
             <svg viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V19a1.8 1.8 0 0 1-1.8 1.8H5.8A1.8 1.8 0 0 1 4 19v-8.5Z"/><path d="M9.5 20.8v-6.2a1.5 1.5 0 0 1 1.5-1.5h2a1.5 1.5 0 0 1 1.5 1.5v6.2"/></svg>
           </button>
@@ -1182,9 +1196,15 @@ function render() {
   const [y, m] = state.monthStr.split('-').map(Number);
   document.getElementById('header-month').textContent = `${y}年${m}月`;
   document.getElementById('ledger-select').value = state.ledgerId;
-  ['index', 'budget', 'stats'].forEach(t => {
+  const tabOrder = ['index', 'budget', 'stats'];
+  tabOrder.forEach(t => {
     document.getElementById('tab-' + t).className = 'glass-tab-btn' + (state.tab === t ? ' active' : '');
   });
+  const slider = document.getElementById('tab-slider');
+  if (slider) {
+    const idx = Math.max(0, tabOrder.indexOf(state.tab));
+    slider.style.transform = `translate3d(${idx * 100}%, 0, 0)`;
+  }
 
   const snap = computeSnapshot();
   const main = document.getElementById('app-main');
