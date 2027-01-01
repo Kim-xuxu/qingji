@@ -1,4 +1,4 @@
-const CACHE_NAME = 'qingji-pwa-v10';
+const CACHE_NAME = 'qingji-pwa-v11';
 const ASSETS = ['./', './index.html', './manifest.json?v=2', './icon-180.png?v=2', './icon-512.png?v=2'];
 
 self.addEventListener('install', (e) => {
