@@ -1906,10 +1906,10 @@ function extractDatePlaceholders(rawText, todayStr, refMonthStr) {
   for (const [re, delta, tag] of relRules) {
     s = s.replace(re, () => addSlot(shiftDateStr(todayStr, delta), tag));
   }
-  s = s.replace(/(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]/g, (full, mStr, dStr) => {
+  s = s.replace(/(?:(\d{4})\s*年\s*)?(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]/g, (full, yStr, mStr, dStr) => {
     const mo = parseInt(mStr, 10), dy = parseInt(dStr, 10);
     if (mo < 1 || mo > 12 || dy < 1 || dy > 31) return full;
-    const yr = mo > tm + 1 ? ty - 1 : ty;
+    const yr = yStr ? parseInt(yStr, 10) : (mo > tm + 1 ? ty - 1 : ty);
     const safeD = Math.min(dy, new Date(yr, mo, 0).getDate());
     return addSlot(`${yr}-${pad2(mo)}-${pad2(safeD)}`, `${mo}月${safeD}日`);
   });
@@ -1966,7 +1966,7 @@ function buildSingleParsedItem(labelRaw, amtInfo, dateStr, dateTag) {
     ['income', 'invest', ['理财', '分红', '利息', '基金赚', '股票赚']],
     ['income', 'gift', ['红包', '收红包', '礼金', '转账收入', '收到', '进账', '收入']],
     ['expense', 'snack', ['零食', '奶茶', '咖啡', '拿铁', '美式', '甜品', '水果', '雪糕', '蛋糕', '饮料', '可乐', '面包']],
-    ['expense', 'food', ['饭', '餐', '早饭', '早餐', '午饭', '午餐', '晚饭', '晚餐', '外卖', '面', '火锅', '烧烤', '快餐', '食堂', '盒饭', '汉堡', '鸡', '米线', '麻辣烫']],
+    ['expense', 'food', ['饭', '餐', '早饭', '早餐', '午饭', '午餐', '晚饭', '晚餐', '外卖', '面', '火锅', '烧烤', '快餐', '食堂', '盒饭', '汉堡', '鸡', '米线', '麻辣烫', '买菜']],
     ['expense', 'transport', ['地铁', '公交', '打车', '滴滴', '高铁', '火车', '停车', '加油', '交通', '车费', '骑车', '单车']],
     ['expense', 'shopping', ['淘宝', '京东', '拼多多', '衣服', '裤子', '鞋', '耳机', '数码', '购物', '护肤', '化妆品', '快递']],
     ['expense', 'daily', ['纸巾', '日用', '超市', '洗发', '洗衣液', '生活用品', '牙膏']],
