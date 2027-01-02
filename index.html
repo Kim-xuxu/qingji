@@ -1691,6 +1691,7 @@ function switchToManualSheet() {
         recForm.categoryId = p.categoryId;
         recForm.expr = String(p.amount);
         recForm.note = p.note;
+        if (p.date) recForm.date = p.date;
         renderRecordModal();
       }
     }
@@ -1856,10 +1857,75 @@ function parseSpokenAmount(text) {
   return null;
 }
 
+function shiftDateStr(baseDateStr, deltaDays) {
+  const [y, m, d] = baseDateStr.split('-').map(Number);
+  const dt = new Date(y, m - 1, d + deltaDays);
+  return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+}
+
+// 解析口语/文字中的日期（支持：昨天/昨晚/前天/大前天/今天/M月D日/D号），在提取金额前剥离避免数字冲突
+function parseSpokenDate(rawText, todayStr) {
+  let s = (rawText || '').trim();
+  const [ty, tm, td] = todayStr.split('-').map(Number);
+
+  // 1) 相对日期关键词
+  const relRules = [
+    { re: /(大前天(?:早上|上午|中午|下午|晚上)?|大前晚)/, delta: -3, tag: '大前天' },
+    { re: /(前天(?:早上|上午|中午|下午|晚上)?|前晚)/, delta: -2, tag: '前天' },
+    { re: /(昨天(?:早上|上午|中午|下午|晚上)?|昨晚|昨儿(?:个)?)/, delta: -1, tag: '昨天' },
+    { re: /(今天(?:早上|上午|中午|下午|晚上)?|今早|今晚)/, delta: 0, tag: '' }
+  ];
+  for (const r of relRules) {
+    const m = s.match(r.re);
+    if (m) {
+      const dateStr = shiftDateStr(todayStr, r.delta);
+      const cleaned = s.replace(m[0], ' ').trim();
+      return { dateStr, dateTag: r.tag, cleaned, explicit: true };
+    }
+  }
+
+  // 2) 明确几月几号/日，如 "12月28日" / "1月1号"
+  const mdMatch = s.match(/(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]/);
+  if (mdMatch) {
+    const mo = parseInt(mdMatch[1], 10);
+    const dy = parseInt(mdMatch[2], 10);
+    if (mo >= 1 && mo <= 12 && dy >= 1 && dy <= 31) {
+      let yr = ty;
+      // 若当前是1月而说12月，智能归为去年
+      if (mo > tm + 1) yr = ty - 1;
+      const maxD = new Date(yr, mo, 0).getDate();
+      const safeD = Math.min(dy, maxD);
+      const dateStr = `${yr}-${pad2(mo)}-${pad2(safeD)}`;
+      const cleaned = s.replace(mdMatch[0], ' ').trim();
+      return { dateStr, dateTag: `${mo}月${safeD}日`, cleaned, explicit: true };
+    }
+  }
+
+  // 3) 仅说 "28号" / "5日"
+  const dMatch = s.match(/(?:^|[\s，,])(\d{1,2})\s*[日号](?=[\s\D]|$)/);
+  if (dMatch) {
+    const dy = parseInt(dMatch[1], 10);
+    const [sy, sm] = state.monthStr.split('-').map(Number);
+    const maxD = new Date(sy, sm, 0).getDate();
+    if (dy >= 1 && dy <= maxD) {
+      const dateStr = `${sy}-${pad2(sm)}-${pad2(dy)}`;
+      const cleaned = s.replace(dMatch[0], ' ').trim();
+      return { dateStr, dateTag: `${sm}月${dy}日`, cleaned, explicit: true };
+    }
+  }
+
+  return { dateStr: null, dateTag: '', cleaned: s, explicit: false };
+}
+
 function parseEntryText(rawText) {
   const raw = (rawText || '').trim();
   if (!raw) return null;
-  const amtInfo = parseSpokenAmount(raw);
+
+  const todayStr = getTodayStr();
+  const dateInfo = parseSpokenDate(raw, todayStr);
+  const textWithoutDate = dateInfo.cleaned;
+
+  const amtInfo = parseSpokenAmount(textWithoutDate);
   if (!amtInfo || !amtInfo.amount || amtInfo.amount <= 0) return null;
 
   let type = amtInfo.isPlus ? 'income' : 'expense';
@@ -1879,7 +1945,7 @@ function parseEntryText(rawText) {
   ];
 
   let catId = type === 'income' ? 'income_other' : 'other';
-  const lower = raw.toLowerCase();
+  const lower = textWithoutDate.toLowerCase();
   for (const [rt, rc, words] of rules) {
     if (words.some(w => lower.includes(w))) {
       catId = rc;
@@ -1888,22 +1954,27 @@ function parseEntryText(rawText) {
     }
   }
 
-  let note = raw
+  let note = textWithoutDate
     .replace(amtInfo.rawMatch, ' ')
-    .replace(/^(?:今天|刚刚|刚才|帮我记一笔|记一笔|记账|我|去)/g, '')
+    .replace(/^(?:刚刚|刚才|帮我记一笔|记一笔|记账|我|去)/g, '')
     .replace(/(?:花了|用了|消费了|支付了|付了|给了|一共|大概|左右|总共|收到|进账|块钱|块|元|rmb|¥|[，。！？,!?\s]+)/gi, ' ')
     .trim();
   const meta = CAT_MAP[catId] || EXPENSE_CATS[8];
   if (!note) note = meta.name;
 
-  return { type, categoryId: catId, amount: amtInfo.amount, note, meta };
+  const fallbackDate = todayStr.startsWith(state.monthStr) ? todayStr : `${state.monthStr}-01`;
+  const targetDate = dateInfo.dateStr || fallbackDate;
+
+  return { type, categoryId: catId, amount: amtInfo.amount, note, meta, date: targetDate, dateTag: dateInfo.dateTag };
 }
 
 function addParsedEntry(rawText) {
   const parsed = parseEntryText(rawText);
   if (!parsed) return false;
-  const todayStr = getTodayStr();
-  const date = todayStr.startsWith(state.monthStr) ? todayStr : `${state.monthStr}-01`;
+  const targetMonth = parsed.date.slice(0, 7);
+  if (targetMonth !== state.monthStr) {
+    state.monthStr = targetMonth;
+  }
   state.records.unshift({
     id: 'r_' + Date.now(),
     ledgerId: state.ledgerId === 'all' ? 'daily' : state.ledgerId,
@@ -1911,12 +1982,13 @@ function addParsedEntry(rawText) {
     categoryId: parsed.categoryId,
     amount: parsed.amount,
     note: parsed.note,
-    date,
+    date: parsed.date,
     time: getNowTime()
   });
   saveState();
   render();
-  showIsland({ title: '记账成功', icon: parsed.meta.icon, item: parsed.note, amount: parsed.amount, type: parsed.type });
+  const title = parsed.dateTag ? `已记到${parsed.dateTag}` : '记账成功';
+  showIsland({ title, icon: parsed.meta.icon, item: parsed.note, amount: parsed.amount, type: parsed.type });
   return true;
 }
 
