@@ -460,6 +460,25 @@
       font-size: 12px;
       color: #FA3E48;
       font-weight: 500;
+      min-width: 0;
+    }
+    .composer-voice-cancel {
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--danger-soft);
+      color: #FA3E48;
+      font-size: 11px;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+    .composer-dictation-tip {
+      font-size: 11.5px;
+      color: var(--primary);
+      font-weight: 500;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .composer-actions {
       display: flex;
@@ -819,8 +838,10 @@
             <div class="composer-box-foot">
               <div id="composer-voice-hint" class="composer-voice-hint hidden">
                 <div class="voice-waves"><span></span><span></span><span></span><span></span></div>
-                <span>正在聆听… 说完自动识别</span>
+                <span>正在聆听</span>
+                <button type="button" class="composer-voice-cancel" onclick="stopVoiceEntry(true)">取消</button>
               </div>
+              <div id="composer-dictation-tip" class="composer-dictation-tip hidden">点键盘右下角 🎙 说话，说完点 ↑ 自动记账</div>
               <div class="composer-actions">
                 <button id="composer-mic-btn" class="composer-icon-btn" title="语音输入" onclick="toggleVoiceEntry()">
                   <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 10.5a7 7 0 0 0 14 0"/><line x1="12" y1="17.5" x2="12" y2="21.5"/><line x1="9" y1="21.5" x2="15" y2="21.5"/></svg>
@@ -1667,11 +1688,13 @@ function openComposer(startVoice = false) {
 }
 
 function closeComposer() {
-  if (voiceState.active) stopVoiceEntry(true);
+  if (voiceState.active || voiceState.rec) stopVoiceEntry(true);
   composerOpen = false;
   const overlay = document.getElementById('composer-overlay');
   const stage = document.getElementById('composer-stage');
   const inp = document.getElementById('composer-input');
+  const tip = document.getElementById('composer-dictation-tip');
+  if (tip) tip.classList.add('hidden');
   if (inp) inp.blur();
   overlay.classList.remove('open');
   if (stage) stage.style.bottom = `calc(14px + env(safe-area-inset-bottom))`;
@@ -1726,7 +1749,7 @@ function initComposerDismiss() {
 
   const onBackdropTouch = (e) => {
     if (!composerOpen) return;
-    if (Date.now() - composerOpenedAt < 350) return;
+    if (!voiceState.active && Date.now() - composerOpenedAt < 280) return;
     if (e.target.closest('.composer-card') || e.target.closest('.composer-chip')) {
       composerInternalTap = true;
       setTimeout(() => { composerInternalTap = false; }, 350);
@@ -2086,15 +2109,50 @@ function submitComposerEntry() {
   closeComposer();
 }
 
-// ========== 语音转文字识别（Web Speech API，支持 iPhone Safari / Android Chrome） ==========
-const voiceState = { active: false, rec: null, transcript: '', committed: false };
+// ========== 语音转文字识别（兼容 iOS 桌面 PWA 防卡死 + 安卓/Safari 原生语音 + 随时可取消） ==========
+const voiceState = {
+  active: false,
+  rec: null,
+  transcript: '',
+  committed: false,
+  started: false,
+  startTimer: null,
+  maxTimer: null
+};
+
+function isIosStandalonePwa() {
+  const ua = navigator.userAgent || '';
+  const isIos = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isStandalone = window.navigator.standalone === true ||
+    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  return isIos && isStandalone;
+}
+
+function clearVoiceTimers() {
+  clearTimeout(voiceState.startTimer);
+  clearTimeout(voiceState.maxTimer);
+  voiceState.startTimer = null;
+  voiceState.maxTimer = null;
+}
+
+function detachAndAbortRec() {
+  const r = voiceState.rec;
+  voiceState.rec = null;
+  if (!r) return;
+  try { r.onstart = r.onresult = r.onerror = r.onend = null; } catch (e) {}
+  try { r.abort(); } catch (e) {
+    try { r.stop(); } catch (e2) {}
+  }
+}
 
 function setVoiceUI(active, liveText = '') {
   voiceState.active = active;
   const hintEl = document.getElementById('composer-voice-hint');
+  const tipEl = document.getElementById('composer-dictation-tip');
   const micBtn = document.getElementById('composer-mic-btn');
   const inp = document.getElementById('composer-input');
   if (hintEl) hintEl.classList.toggle('hidden', !active);
+  if (tipEl && active) tipEl.classList.add('hidden');
   if (micBtn) micBtn.classList.toggle('listening', active);
   if (inp && liveText) {
     inp.value = liveText;
@@ -2102,11 +2160,29 @@ function setVoiceUI(active, liveText = '') {
   }
 }
 
+function fallbackToKeyboardDictation(msg) {
+  clearVoiceTimers();
+  voiceState.committed = true;
+  detachAndAbortRec();
+  setVoiceUI(false);
+  const tipEl = document.getElementById('composer-dictation-tip');
+  if (tipEl) tipEl.classList.remove('hidden');
+  const inp = document.getElementById('composer-input');
+  if (inp) {
+    try { inp.focus({ preventScroll: true }); } catch (e) { inp.focus(); }
+  }
+  updateComposerKeyboardOffset();
+  setTimeout(updateComposerKeyboardOffset, 180);
+  if (msg) showToast(msg);
+}
+
 function finalizeVoiceTranscript() {
   if (voiceState.committed) return;
+  clearVoiceTimers();
   const spoken = (voiceState.transcript || '').trim();
   voiceState.committed = true;
   voiceState.transcript = '';
+  detachAndAbortRec();
   setVoiceUI(false);
 
   if (!spoken) return;
@@ -2120,36 +2196,49 @@ function finalizeVoiceTranscript() {
     if (inp) {
       inp.value = spoken;
       onComposerInputChange(spoken);
-      inp.focus();
+      try { inp.focus({ preventScroll: true }); } catch (e) { inp.focus(); }
     }
     showToast(`已识别「${spoken}」，请补充金额后点 ↑`);
   }
 }
 
 function stopVoiceEntry(cancelOnly = false) {
-  if (cancelOnly) voiceState.committed = true;
-  if (voiceState.rec) {
-    try { voiceState.rec.stop(); } catch (e) {}
+  clearVoiceTimers();
+  const hadTranscript = (voiceState.transcript || '').trim();
+  if (cancelOnly || !hadTranscript) {
+    voiceState.committed = true;
+    voiceState.transcript = '';
+    detachAndAbortRec();
+    setVoiceUI(false);
+    return;
   }
-  if (!cancelOnly) finalizeVoiceTranscript();
-  else setVoiceUI(false);
+  finalizeVoiceTranscript();
 }
 
 function toggleVoiceEntry() {
   if (voiceState.active) {
+    // 再次点击麦克风：有识别内容则提交，没内容则立刻取消
     stopVoiceEntry(false);
+    return;
+  }
+
+  // iOS 主屏幕全屏 App (WebClip) 调用 webkitSpeechRecognition 会导致系统 WebKit 卡死无响应，
+  // 直接拉起系统键盘，用 iPhone 键盘右下角原生 🎙 听写最稳定且零卡顿
+  if (isIosStandalonePwa()) {
+    fallbackToKeyboardDictation('请点键盘右下角 🎙 说话，说完点 ↑');
     return;
   }
 
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
-    const inp = document.getElementById('composer-input');
-    if (inp) inp.focus();
-    showToast('当前环境请直接点键盘右下角 🎙 语音输入');
+    fallbackToKeyboardDictation('请点键盘右下角 🎙 语音输入');
     return;
   }
 
   try {
+    detachAndAbortRec();
+    clearVoiceTimers();
+
     const rec = new SR();
     rec.lang = 'zh-CN';
     rec.interimResults = true;
@@ -2159,11 +2248,33 @@ function toggleVoiceEntry() {
     voiceState.rec = rec;
     voiceState.transcript = '';
     voiceState.committed = false;
+    voiceState.started = false;
+
     const inp = document.getElementById('composer-input');
     if (inp) inp.blur();
     setVoiceUI(true);
 
+    // 启动看门狗：若 3 秒内语音引擎仍未就绪，自动中断并切回键盘听写，杜绝卡死
+    voiceState.startTimer = setTimeout(() => {
+      if (voiceState.active && !voiceState.started) {
+        fallbackToKeyboardDictation('语音连接超时，请点键盘右下角 🎙 说话');
+      }
+    }, 3000);
+
+    // 单次最长 15 秒保护，超时自动结束
+    voiceState.maxTimer = setTimeout(() => {
+      if (voiceState.active) stopVoiceEntry(false);
+    }, 15000);
+
+    rec.onstart = () => {
+      voiceState.started = true;
+      clearTimeout(voiceState.startTimer);
+      voiceState.startTimer = null;
+    };
+
     rec.onresult = (event) => {
+      voiceState.started = true;
+      clearTimeout(voiceState.startTimer);
       let interim = '';
       let finalStr = '';
       for (let i = 0; i < event.results.length; i++) {
@@ -2183,33 +2294,33 @@ function toggleVoiceEntry() {
     };
 
     rec.onerror = (e) => {
+      clearVoiceTimers();
       voiceState.committed = true;
+      detachAndAbortRec();
       setVoiceUI(false);
+      if (e.error === 'aborted') return;
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
-        showToast('请允许麦克风权限，或用键盘 🎙 语音输入');
+        fallbackToKeyboardDictation('未开启麦克风权限，请点键盘右下角 🎙 说话');
       } else if (e.error === 'no-speech') {
-        showToast('没听到声音，点麦克风再试一次');
+        showToast('没听到声音，点 🎙 重试或直接打字');
       } else {
-        const el = document.getElementById('composer-input');
-        if (el) el.focus();
-        showToast('语音服务暂不可用，可用键盘 🎙 听写');
+        fallbackToKeyboardDictation('语音服务暂不可用，请用键盘 🎙 听写');
       }
     };
 
     rec.onend = () => {
+      clearVoiceTimers();
       if (!voiceState.committed) {
         finalizeVoiceTranscript();
       } else {
+        voiceState.rec = null;
         setVoiceUI(false);
       }
     };
 
     rec.start();
   } catch (err) {
-    setVoiceUI(false);
-    const el = document.getElementById('composer-input');
-    if (el) el.focus();
-    showToast('请点击键盘右下角 🎙 语音输入');
+    fallbackToKeyboardDictation('请点键盘右下角 🎙 语音输入');
   }
 }
 
